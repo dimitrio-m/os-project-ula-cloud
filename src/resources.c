@@ -12,7 +12,15 @@
  * * Ayuda: Revisar la constante RLIMIT_AS en la documentación de Linux.
  */
 void apply_resource_limits(size_t mem_limit) {
-    // TODO: Configurar la estructura rlimit y ejecutar la syscall.
+    struct rlimit rl;
+    
+    rl.rlim_cur = mem_limit;
+    rl.rlim_max = mem_limit;
+
+    if (setrlimit(mem_limit, &rl) != 0) {
+        perror("Error: no se puede establecer limite de memoria");
+        exit(STATE_CRASHED);
+    }
     
     // Casos a considerar:
     // - ¿Qué diferencia hay entre rlim_cur y rlim_max?
