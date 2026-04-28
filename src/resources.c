@@ -18,7 +18,7 @@ void apply_resource_limits(size_t mem_limit) {
     rl.rlim_max = mem_limit;
 
     if (setrlimit(mem_limit, &rl) != 0) {
-        perror("Error: no se puede establecer limite de memoria");
+        perror("Error: A memory limit cannot be set");
         exit(STATE_CRASHED);
     }
     

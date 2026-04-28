@@ -20,13 +20,16 @@ int spawn_service(int index) {
     pid_t pid = fork();
 
     if (pid > 0) { // Father
-        print("Padre\n");
+        dashboard[index].pid = pid;
+        dashboard[index].state = STATE_IDLE;
+
+        return pid;
     }
     else if (pid == 0) { // Child
         // limits
-        apply_resource_limits(DEFAULT_MEM_LIMIT);
+        apply_resource_limits(dashboard[index].mem_limit);
 
-        char *args[] = {"../bin/logger", NULL};
+        char *args[] = {dashboard[index].path, NULL};
         
         // Reemplazo de la imagen del proceso
         execvp(args[0], args);
@@ -36,14 +39,9 @@ int spawn_service(int index) {
         exit(EXIT_FAILURE);
     }
     else {
-        printf("Failed to create child process");
+        perror("Failed to create child process");
+        return -1;
     }
-    
 
-    // Casos a manejar:
-    // - Error en la creación del proceso.
-    // - Lógica del proceso HIJO (Setup de límites y Ejecución).
-    // - Lógica del proceso PADRE (Gestión del dashboard).
-
-    return pid; // Cambiar por el PID real
+    return pid;
 }

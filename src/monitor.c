@@ -13,11 +13,10 @@
  * 4. Actualizar el Dashboard Global de forma SEGURA (evitar condiciones de carrera).
  */
 void* monitor_service(void *arg) {
-    service_t service;
-    service.pid = (pid_t*)arg;
+    pid_t target_pid = *(pid_t*)arg; // Correcion Gemini, no es necesario definir el servicio
 
     int status;
-    waitpid(service.pid, &status,0);
+    waitpid(target_pid, &status,0);
 
     service_state_t final_state = STATE_IDLE;
     int final_exit_status = 0;
@@ -44,8 +43,7 @@ void* monitor_service(void *arg) {
 
     // Buscamos cuál es el índice de nuestro servicio en el array global
     for (int i = 0; i < num_services; i++) {
-        if (dashboard[i].pid == service.pid) { // Suponiendo que service.pid tiene el PID correcto
-            // Actualizamos utilizando los ENUMS estrictos que definiste en orchestrator.h
+        if (dashboard[i].pid == target_pid) { // Suponiendo que service.pid tiene el PID correcto
             dashboard[i].state = final_state;
             dashboard[i].exit_status = final_exit_status;
             break; // Salimos del bucle apenas lo encontramos por eficiencia

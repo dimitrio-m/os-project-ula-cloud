@@ -31,18 +31,28 @@ void print_dashboard() {
     printf("--------------------------------------------------------------\n");
 
     // TODO: Renderizar cada fila del dashboard con la información actualizada.
+    pthread_mutex_lock(&dashboard_mutex);
+    pthread_mutex_unlock(&dashboard_mutex);
 
     printf("==============================================================\n");
 }
 
-/**
- * TODO: Gestión de finalización del orquestador.
- * Implementar una estrategia para evitar la proliferación de procesos huérfanos.
- */
 void handle_shutdown(int sig) {
     printf("\n[ULA-Cloud] Iniciando secuencia de apagado...\n");
-    
-    // TODO: Notificar y limpiar recursos de procesos hijos.
+
+    for (int i = 0; i < num_services; ++i) {
+        // Verificamos que el PID sea válido y que el proceso siga corriendo
+        if (dashboard[i].pid > 0 && dashboard[i].state == STATE_RUNNING) {
+            
+            printf("Deteniendo servicio %s (PID: %d)...\n", dashboard[i].name, dashboard[i].pid);
+            
+            // kill() envía una señal al sistema operativo para ese proceso en específico.
+            // SIGTERM (Signal Terminate) es la forma educada de pedirle a un proceso que se cierre.
+            kill(dashboard[i].pid, SIGTERM);
+        }
+    }
+
+    sleep(1);
     
     exit(0);
 }
@@ -75,10 +85,8 @@ int main(int argc, char *argv[]) {
     // 4. Activación del ecosistema
     printf("[ULA-Cloud] Inicializando %d microservicios...\n", num_services);
     
-    for (int i = 0; i < num_services; i++) {
-        /* * TODO: Orquestar el despliegue de servicios y su posterior 
-         * monitoreo concurrente. 
-         */
+    for (int i = 0; i < num_services; ++i) {
+        spawn_service(i);
     }
 
     // 5. Ciclo de monitoreo principal
