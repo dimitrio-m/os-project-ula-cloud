@@ -23,6 +23,8 @@ typedef enum {
     STATE_STOPPED    // Terminado normalmente (exit code 0)
 } service_state_t;
 
+//
+
 /**
  * Estructura principal de un servicio (El Dashboard).
  */
