@@ -23,7 +23,7 @@ void clear_screen() {
  * Se debe garantizar una lectura consistente de los datos compartidos.
  */
 void print_dashboard() {
-    clear_screen();
+    //clear_screen();
     printf("==============================================================\n");
     printf("                ULA-CLOUD MONITORING DASHBOARD               \n");
     printf("==============================================================\n");
@@ -31,6 +31,33 @@ void print_dashboard() {
     printf("--------------------------------------------------------------\n");
 
     // TODO: Renderizar cada fila del dashboard con la información actualizada.
+    pthread_mutex_lock(&dashboard_mutex); // Bloquear el mutex para lectura segura
+    for (int i = 0; i < num_services; i++) {
+        service_t *svc = &dashboard[i];
+        const char *state_str;
+        switch (svc->state) {
+            case STATE_IDLE: 
+                state_str = "IDLE"; 
+                break;
+            case STATE_RUNNING: 
+                state_str = "RUNNING"; 
+                break;
+            case STATE_CRASHED: 
+                state_str = "CRASHED"; 
+                break;
+            case STATE_KILLED: 
+                state_str = "KILLED"; 
+                break;
+            case STATE_STOPPED: 
+                state_str = "STOPPED"; 
+                break;
+            default: 
+                state_str = "UNKNOWN"; 
+                break;
+        }
+        printf("%-15s %-10d %-15s %-10d\n", svc->name, svc->pid, state_str, svc->exit_status);
+    }
+    pthread_mutex_unlock(&dashboard_mutex);
 
     printf("==============================================================\n");
 }
@@ -43,6 +70,15 @@ void handle_shutdown(int sig) {
     printf("\n[ULA-Cloud] Iniciando secuencia de apagado...\n");
     
     // TODO: Notificar y limpiar recursos de procesos hijos.
+    for (int i = 0; i < num_services; i++) {
+        pthread_mutex_lock(&dashboard_mutex); // Bloquear el mutex para acceso seguro
+        service_t *svc = &dashboard[i];
+        if (svc->state == STATE_RUNNING) {
+            printf("Terminando servicio: %s (PID: %d)\n", svc->name, svc->pid);
+            kill(svc->pid, sig); // Enviar señal de terminación al proceso hijo
+        }
+        pthread_mutex_unlock(&dashboard_mutex);
+    }
     
     exit(0);
 }
@@ -79,6 +115,12 @@ int main(int argc, char *argv[]) {
         /* * TODO: Orquestar el despliegue de servicios y su posterior 
          * monitoreo concurrente. 
          */
+        if (spawn_service(i) == -1) {
+            fprintf(stderr, "Error al lanzar el servicio: %s\n", dashboard[i].name);
+        }
+        else if (pthread_create(&dashboard[i].monitor_thread, NULL, monitor_service, (void *)&dashboard[i]) != 0) {
+            fprintf(stderr, "Error al crear el hilo de monitoreo para: %s\n", dashboard[i].name);
+        }
     }
 
     // 5. Ciclo de monitoreo principal
