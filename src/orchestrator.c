@@ -34,9 +34,9 @@ int spawn_service(int index) {
     else
     {
         dashboard[index].pid = pid;
-        dashboard[index].state = 1;
+        dashboard[index].state = STATE_RUNNING;
         
     }
 
-    return pid; // Cambiar por el PID real
+    return pid; 
 }
