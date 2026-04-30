@@ -12,6 +12,7 @@
  * 3. Analizar el estado de terminación (éxito, error o señal del sistema).
  * 4. Actualizar el Dashboard Global de forma SEGURA (evitar condiciones de carrera).
  */
+
 void* monitor_service(void *arg) {
     // TODO: Castear el argumento al tipo de dato correcto.
     

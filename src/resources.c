@@ -17,4 +17,22 @@ void apply_resource_limits(size_t mem_limit) {
     // Casos a considerar:
     // - ¿Qué diferencia hay entre rlim_cur y rlim_max?
     // - ¿Qué sucede si el límite solicitado es menor al tamaño del propio binario?
+    struct rlimit limits;
+    if(mem_limit == 0)
+    {
+        limits.rlim_cur = DEFAULT_MEM_LIMIT;
+        limits.rlim_max = DEFAULT_MEM_LIMIT;
+    }
+    else
+    {
+        limits.rlim_cur = mem_limit;
+        limits.rlim_max = mem_limit;
+    }
+
+    if (setrlimit(RLIMIT_AS, &limits) < 0) 
+    {
+    // Si el Kernel rechaza el formulario (ej. pediste algo imposible)
+    perror("El Kernel rechazó los límites");
+    exit(1);
+    }
 }
