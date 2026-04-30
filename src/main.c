@@ -22,6 +22,20 @@ void clear_screen() {
  * TODO: Implementar la visualización del estado actual de los servicios.
  * Se debe garantizar una lectura consistente de los datos compartidos.
  */
+
+const char* get_state_string(service_state_t s) {
+    
+    switch (s) 
+    {
+        case STATE_IDLE:    return "IDLE";
+        case STATE_RUNNING: return "RUNNING";
+        case STATE_CRASHED: return "CRASHED";
+        case STATE_KILLED:  return "KILLED";
+        case STATE_STOPPED: return "STOPPED";
+        default:            return "UNKNOWN";
+    }
+}
+
 void print_dashboard() {
     clear_screen();
     printf("==============================================================\n");
@@ -30,7 +44,17 @@ void print_dashboard() {
     printf("%-15s %-10s %-15s %-10s\n", "SERVICIO", "PID", "ESTADO", "EXIT/SIG");
     printf("--------------------------------------------------------------\n");
 
-    // TODO: Renderizar cada fila del dashboard con la información actualizada.
+    //Protegemos que mas de un hilo no se metan con los datos
+    pthread_mutex_lock(&dashboard_mutex);
+
+    for (int i = 0; i < num_services; i++) 
+    {
+        printf("%-15s %-10d %-15s %-10d\n", 
+               dashboard[i].name, dashboard[i].pid, 
+               get_state_string(dashboard[i].state), dashboard[i].exit_status);
+    }
+    pthread_mutex_unlock(&dashboard_mutex);
+
 
     printf("==============================================================\n");
 }
@@ -40,9 +64,26 @@ void print_dashboard() {
  * Implementar una estrategia para evitar la proliferación de procesos huérfanos.
  */
 void handle_shutdown(int sig) {
-    printf("\n[ULA-Cloud] Iniciando secuencia de apagado...\n");
+    printf("\n Iniciando apagado\n");
+
+    //Identificamos quien lo mato
+    if (sig == SIGINT) 
+    {
+        printf("\nApagando por Ctrl+C\n");
+    } 
+    else if (sig == SIGTERM) 
+    {
+        printf("\nApagando porque el sistema lo pidio\n");
+    }
     
-    // TODO: Notificar y limpiar recursos de procesos hijos.
+    for (int i = 0; i < num_services; i++)
+    {
+        if (dashboard[i].state == STATE_RUNNING)
+        {
+            kill(dashboard[i].pid, SIGTERM);//Evitamos que queden procesos vivos y que se conviertan en huerfanos al parar la ejecucion del programa
+        }
+        
+    }
     
     exit(0);
 }
@@ -73,12 +114,14 @@ int main(int argc, char *argv[]) {
     dashboard[2].mem_limit = 20 * 1024 * 1024; // Límite de 20MB
 
     // 4. Activación del ecosistema
-    printf("[ULA-Cloud] Inicializando %d microservicios...\n", num_services);
+   printf("[ULA-Cloud] Inicializando %d microservicios...\n", num_services);
     
-    for (int i = 0; i < num_services; i++) {
-        /* * TODO: Orquestar el despliegue de servicios y su posterior 
-         * monitoreo concurrente. 
-         */
+    for (int i = 0; i < num_services; i++) 
+    {
+        // Lanzamos el proceso
+        spawn_service(i);
+        // Lanzamos el hilo vigilante para ese proceso
+        pthread_create(&dashboard[i].monitor_thread, NULL, monitor_service, &dashboard[i]);
     }
 
     // 5. Ciclo de monitoreo principal

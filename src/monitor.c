@@ -13,24 +13,37 @@
  * 4. Actualizar el Dashboard Global de forma SEGURA (evitar condiciones de carrera).
  */
 void* monitor_service(void *arg) {
-    // TODO: Castear el argumento al tipo de dato correcto.
+
+    //Con esto Eliminamos al hilo 
+    pthread_detach(pthread_self()); 
     
-    // TODO: Implementar la espera del proceso específico.
-    // Ayuda: Revisar el uso de waitpid(pid, &status, 0).
+    service_t* serv = (service_t*)arg;//Casteo para poder usar el parametro de la funccion
+    int status;
 
-    /* * Una vez que waitpid retorna, el proceso hijo ha cambiado de estado.
-     * TODO: Analizar el 'status' usando las macros de sys/wait.h:
-     * - WIFEXITED: ¿Terminó normalmente?
-     * - WEXITSTATUS: ¿Cuál fue su código de retorno?
-     * - WIFSIGNALED: ¿Fue terminado por una señal (Segfault, OOM Killer)?
-     * - WTERMSIG: ¿Qué señal lo mató?
-     */
+    //Llamamos a la funcion bloqueante 
+    waitpid(serv->pid, &status, 0);
+    //Protegemos a que otro hilo no se pueda meter con los datos
+    pthread_mutex_lock(&dashboard_mutex);
 
-    /*
-     * TODO: Actualizar el dashboard global.
-     * ¡CRÍTICO!: El acceso al array 'dashboard' debe estar protegido. 
-     * No olvides liberar el mecanismo de sincronización al terminar.
-     */
+    if(WIFEXITED(status))//Verificamos si el proceso termino por su cuenta
+    {
+        int ret = WEXITSTATUS(status);//Guardamos el valor numerico del exit_status
+        serv->exit_status = ret;
+        if(ret == 0)//Aqui verificamos el estado con el cual termino
+        {
+            serv->state = STATE_STOPPED;
+        }
+        else
+        {
+            serv->state = STATE_CRASHED;
+        }
+    }
 
+    if(WIFSIGNALED(status))//Si el proceso lo cortaron
+    {
+        serv->exit_status = WTERMSIG(status);//Guardamos la señal que lo mato
+        serv->state = STATE_KILLED;//Estado con el que murio
+    }
+    pthread_mutex_unlock(&dashboard_mutex);
     return NULL;
 }
