@@ -17,4 +17,15 @@ void apply_resource_limits(size_t mem_limit) {
     // Casos a considerar:
     // - ¿Qué diferencia hay entre rlim_cur y rlim_max?
     // - ¿Qué sucede si el límite solicitado es menor al tamaño del propio binario?
+    struct rlimit resource_limit;
+    resource_limit.rlim_cur = mem_limit;
+    resource_limit.rlim_max = mem_limit;
+
+    //if ( setrlimit(RLIMIT_DATA, &resource_limit) != 0 ){ (pruebas en mac frank)
+    if ( setrlimit(RLIMIT_AS, &resource_limit) != 0 ){
+        perror("[Resources] says: set limits failed");
+        exit(EXIT_FAILURE);
+    }
+
+    
 }
