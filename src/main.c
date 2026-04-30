@@ -32,6 +32,18 @@ void print_dashboard() {
 
     // TODO: Renderizar cada fila del dashboard con la información actualizada.
 
+    char* string_states[5] = {"IDLE", "RUNNING", "CRASHED", "KILLED", "STOPPED"};
+
+    pthread_mutex_lock(&dashboard_mutex);
+
+    for (int i = 0; i < num_services; i++)
+    {
+        service_t service = dashboard[i];
+        printf("%-15s %-10d %-15s %-10d\n", service.name, service.pid, string_states[service.state], service.exit_status);
+    }
+
+    pthread_mutex_unlock(&dashboard_mutex); 
+
     printf("==============================================================\n");
 }
 
@@ -43,6 +55,19 @@ void handle_shutdown(int sig) {
     printf("\n[ULA-Cloud] Iniciando secuencia de apagado...\n");
     
     // TODO: Notificar y limpiar recursos de procesos hijos.
+
+    for (int i = 0; i < num_services; i++)
+    {
+        if (dashboard[i].state == STATE_RUNNING)
+        {
+            kill(dashboard[i].pid, SIGTERM); 
+        }
+    }
+
+    for (int i = 0; i < num_services; i++)
+    {
+        pthread_join(dashboard[i].monitor_thread, NULL); 
+    }
     
     exit(0);
 }
@@ -77,8 +102,21 @@ int main(int argc, char *argv[]) {
     
     for (int i = 0; i < num_services; i++) {
         /* * TODO: Orquestar el despliegue de servicios y su posterior 
-         * monitoreo concurrente. 
-         */
+        * monitoreo concurrente. 
+        */
+
+        int res = spawn_service(i); 
+
+        if(res < 0)
+        {
+            continue; 
+        }
+        else
+        {
+            printf("%s ha sido lanzado exitosamente (PID: %d)", dashboard[i].name, res); 
+        }
+
+        pthread_create(&dashboard[i].monitor_thread, NULL, monitor_service, &dashboard[i]);
     }
 
     // 5. Ciclo de monitoreo principal
