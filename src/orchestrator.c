@@ -17,34 +17,31 @@
  * - Retornar el PID asignado.
  */
 int spawn_service(int index) {
+    // Invocar la creación del proceso hijo.
     pid_t pid = fork();
 
     if (pid < 0)
     {
+        // - Error en la creación del proceso.
         perror("Error al crear el proceso hijo (fork)");
         return -1;
     }
     else if (pid == 0) // Proceso hijo
     {
+        // - Lógica del proceso HIJO (Setup de límites y Ejecución).
         apply_resource_limits(dashboard[index].mem_limit);
-        char* args[] = {dashboard[index].name, NULL};
+        char* args[] = {dashboard[index].name, NULL}; // Por convención, el primer argumento siempre es el nombre
         execvp(dashboard[index].path, args);
-        perror("El reemplazo de la imagen del proceso falló (execvp)"); // Si la ejecución llega a esta linea, el reemplazo de la imagen falló
-        
-        return -1; 
+
+        perror("El reemplazo de la imagen del proceso falló (execvp)"); // Si la ejecución llega a esta línea, el reemplazo de la imagen falló
+        exit(EXIT_FAILURE); // Se finaliza el proceso hijo con código de error
     }
     else // Proceso padre
     {
+        // - Lógica del proceso PADRE (Gestión del dashboard).
         dashboard[index].pid = pid;
         dashboard[index].state = STATE_RUNNING;
-
-        return pid; 
     }
 
-    // TODO: Invocar la creación del proceso hijo.
-
-    // Casos a manejar:
-    // - Error en la creación del proceso.
-    // - Lógica del proceso HIJO (Setup de límites y Ejecución).
-    // - Lógica del proceso PADRE (Gestión del dashboard).
+    return pid;  
 }
