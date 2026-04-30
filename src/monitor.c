@@ -14,8 +14,13 @@
  */
 void* monitor_service(void *arg) {
     // TODO: Castear el argumento al tipo de dato correcto.
-    
+    service_t* service = (service_t *)arg;
     // TODO: Implementar la espera del proceso específico.
+    int sig;
+    if(waitpid((*service).pid, &sig, 0) == -1) {
+        perror("Error en waitpid");
+        return NULL;
+    }
     // Ayuda: Revisar el uso de waitpid(pid, &status, 0).
 
     /* * Una vez que waitpid retorna, el proceso hijo ha cambiado de estado.
@@ -25,6 +30,22 @@ void* monitor_service(void *arg) {
      * - WIFSIGNALED: ¿Fue terminado por una señal (Segfault, OOM Killer)?
      * - WTERMSIG: ¿Qué señal lo mató?
      */
+    pthread_mutex_lock(&dashboard_mutex);
+    printf("Cambio de estado detectado para %s (PID: %d)\n", service->name, service->pid);
+    service->exit_status = sig;
+    if(WIFEXITED(sig)) {
+        if(WEXITSTATUS(sig) == 0) {
+            printf("Terminó normalmente con código (%d)\n", WEXITSTATUS(sig));
+            service->state = STATE_STOPPED;
+        } else {
+            printf("Terminó con error con código (%d)\n", WEXITSTATUS(sig));
+            service->state = STATE_CRASHED;
+        }
+    } else if(WIFSIGNALED(sig)) {
+        printf("Fue terminado por la señal (%d)\n", WTERMSIG(sig));
+        service->state = STATE_KILLED;
+    }
+    pthread_mutex_unlock(&dashboard_mutex);
 
     /*
      * TODO: Actualizar el dashboard global.
