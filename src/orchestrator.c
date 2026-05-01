@@ -17,14 +17,33 @@
  * - Retornar el PID asignado.
  */
 int spawn_service(int index) {
-    pid_t pid;
+    pid_t pid = fork(); // creo el proceso hijo 
 
-    // TODO: Invocar la creación del proceso hijo.
+    if (pid < 0) return -1; // si pid es menos que 0 quiere decir que el fork fallo 
 
-    // Casos a manejar:
-    // - Error en la creación del proceso.
-    // - Lógica del proceso HIJO (Setup de límites y Ejecución).
-    // - Lógica del proceso PADRE (Gestión del dashboard).
+    //Verifico si estoy en el proceso hijo o en el padre 
+    else if(pid == 0)  
+    {
+        //Si estoy en el proceso hijo le impongo los limites de memoria y ejecuto execvp 
+        apply_resource_limits(dashboard[index].mem_limit);
+        char *args[2];
+        args[0] = dashboard[index].path;
+        args[1] = NULL;
+        execvp(args[0], args);
+        perror("Proceso Fallido");
+        exit(1);
+    }
+    else 
+    {
+        //Si estoy en proceso padre indexo el pid y cambio el estado a running 
+       pthread_mutex_lock(&dashboard_mutex);
 
-    return 0; // Cambiar por el PID real
+        dashboard[index].pid = pid;
+        dashboard[index].state = STATE_RUNNING;
+
+        pthread_mutex_unlock(&dashboard_mutex);
+        
+    }
+
+    return pid; 
 }
