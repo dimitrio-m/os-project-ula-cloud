@@ -3,18 +3,17 @@
 #include <sys/resource.h>
 #include "orchestrator.h"
 
-/**
- * TODO: Implementar la restricción de recursos del sistema.
- * * Requisitos:
- * 1. Definir los límites (soft y hard) para el espacio de direccionamiento virtual.
- * 2. Aplicar el límite utilizando la syscall 'setrlimit'.
- * 3. Garantizar que si la configuración falla, el proceso no continúe su ejecución.
- * * Ayuda: Revisar la constante RLIMIT_AS en la documentación de Linux.
- */
 void apply_resource_limits(size_t mem_limit) {
-    // TODO: Configurar la estructura rlimit y ejecutar la syscall.
+    struct rlimit limit;
+
+    limit.rlim_cur = mem_limit;
+    limit.rlim_max = mem_limit;
     
-    // Casos a considerar:
-    // - ¿Qué diferencia hay entre rlim_cur y rlim_max?
-    // - ¿Qué sucede si el límite solicitado es menor al tamaño del propio binario?
+    /* Se restringe RLIMIT_AS (Virtual Address Space) para garantizar que los fallos 
+       de segmentación o fugas de memoria en los hijos no afecten la estabilidad del SO. */
+    if (setrlimit(RLIMIT_AS, &limit) != 0) {
+        perror("Error crítico: No se pudo aplicar la jaula de memoria");
+
+        exit(EXIT_FAILURE);
+    }
 }

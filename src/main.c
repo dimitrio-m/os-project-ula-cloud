@@ -6,22 +6,17 @@
 #include <signal.h>
 #include "orchestrator.h"
 
-/* --- Variables Globales --- */
+
 service_t dashboard[MAX_SERVICES];
 int num_services = 0;
 pthread_mutex_t dashboard_mutex;
 
-/**
- * Función de utilidad para limpiar la terminal.
- */
+
 void clear_screen() {
     printf("\033[H\033[J");
 }
 
-/**
- * TODO: Implementar la visualización del estado actual de los servicios.
- * Se debe garantizar una lectura consistente de los datos compartidos.
- */
+
 void print_dashboard() {
     clear_screen();
     printf("==============================================================\n");
@@ -30,63 +25,97 @@ void print_dashboard() {
     printf("%-15s %-10s %-15s %-10s\n", "SERVICIO", "PID", "ESTADO", "EXIT/SIG");
     printf("--------------------------------------------------------------\n");
 
-    // TODO: Renderizar cada fila del dashboard con la información actualizada.
+    /* Bloqueo en lectura para evitar renderizar datos inconsistentes si un hilo 
+       actualiza el estado exactamente durante el ciclo for. */
+    pthread_mutex_lock(&dashboard_mutex);
+    
+    for (int i = 0; i < num_services; i++) {
+        char state_str[20];
+        
+        switch(dashboard[i].state) {
+            case STATE_IDLE: strcpy(state_str, "IDLE"); break;
+            case STATE_RUNNING: strcpy(state_str, "RUNNING"); break;
+            case STATE_CRASHED: strcpy(state_str, "CRASHED"); break;
+            case STATE_KILLED: strcpy(state_str, "KILLED"); break;
+            case STATE_STOPPED: strcpy(state_str, "STOPPED"); break;
+        }
+        
+        printf("%-15s %-10d %-15s %-10d\n", 
+               dashboard[i].name, dashboard[i].pid, state_str, dashboard[i].exit_status);
+    }
+    
+    pthread_mutex_unlock(&dashboard_mutex);
 
     printf("==============================================================\n");
 }
 
-/**
- * TODO: Gestión de finalización del orquestador.
- * Implementar una estrategia para evitar la proliferación de procesos huérfanos.
- */
 void handle_shutdown(int sig) {
+
+    (void)sig; 
+    
     printf("\n[ULA-Cloud] Iniciando secuencia de apagado...\n");
     
-    // TODO: Notificar y limpiar recursos de procesos hijos.
+    /* Propagación de señal SIGTERM para forzar un cierre limpio de los servicios 
+       en ejecución y evitar dejar procesos huérfanos/zombie en el sistema. */
+    for (int i = 0; i < num_services; i++) {
+        if (dashboard[i].state == STATE_RUNNING && dashboard[i].pid > 0) {
+            printf("Terminando proceso %s (PID: %d)...\n", dashboard[i].name, dashboard[i].pid);
+            kill(dashboard[i].pid, SIGTERM);
+        }
+    }
     
+    sleep(1);
+    
+    pthread_mutex_destroy(&dashboard_mutex);
+    
+    printf("[ULA-Cloud] Apagado completado. ¡Hasta luego!\n");
     exit(0);
 }
 
 int main(int argc, char *argv[]) {
-    // 1. Inicialización de mecanismos de sincronización
+
+    (void)argc;
+    (void)argv;
+
     if (pthread_mutex_init(&dashboard_mutex, NULL) != 0) {
         perror("Error inicializando mutex");
         return 1;
     }
 
-    // 2. Captura de interrupciones del sistema
     signal(SIGINT, handle_shutdown);
 
-    // 3. Configuración de la carga de trabajo (Servicios de prueba)
     num_services = 3;
     
     strcpy(dashboard[0].name, "Logger");
     strcpy(dashboard[0].path, "./bin/logger");
     dashboard[0].mem_limit = DEFAULT_MEM_LIMIT;
+    dashboard[0].state = STATE_IDLE; 
 
     strcpy(dashboard[1].name, "Chaos");
     strcpy(dashboard[1].path, "./bin/chaos");
     dashboard[1].mem_limit = DEFAULT_MEM_LIMIT;
+    dashboard[1].state = STATE_IDLE; 
 
     strcpy(dashboard[2].name, "Leak");
     strcpy(dashboard[2].path, "./bin/leak");
-    dashboard[2].mem_limit = 20 * 1024 * 1024; // Límite de 20MB
+    dashboard[2].mem_limit = 20 * 1024 * 1024; 
+    dashboard[2].state = STATE_IDLE;
 
-    // 4. Activación del ecosistema
     printf("[ULA-Cloud] Inicializando %d microservicios...\n", num_services);
     
     for (int i = 0; i < num_services; i++) {
-        /* * TODO: Orquestar el despliegue de servicios y su posterior 
-         * monitoreo concurrente. 
-         */
+        
+        spawn_service(i);
+
+        if (pthread_create(&dashboard[i].monitor_thread, NULL, monitor_service, &dashboard[i]) != 0) {
+            perror("Error al crear el hilo watchdog");
+        }
     }
 
-    // 5. Ciclo de monitoreo principal
     while (1) {
         print_dashboard();
         sleep(1); 
     }
 
-    pthread_mutex_destroy(&dashboard_mutex);
     return 0;
 }
