@@ -4,33 +4,49 @@
 #include <pthread.h>
 #include "orchestrator.h"
 
-/**
- * TODO: Implementar la rutina del hilo monitor (Watchdog).
- * * Requisitos:
- * 1. Recuperar la estructura del servicio desde el argumento 'arg'.
- * 2. Utilizar 'waitpid' de forma BLOQUEANTE para esperar al proceso hijo.
- * 3. Analizar el estado de terminación (éxito, error o señal del sistema).
- * 4. Actualizar el Dashboard Global de forma SEGURA (evitar condiciones de carrera).
- */
 void* monitor_service(void *arg) {
-    // TODO: Castear el argumento al tipo de dato correcto.
+    service_t *service = (service_t *)arg;
+
+    pthread_mutex_lock(&dashboard_mutex);
+    pid_t pid = service->pid;
+    pthread_mutex_unlock(&dashboard_mutex);
+    // Evita el bloqueo si el proceso no fue creado correctamente
+    if(pid <= 0) {
+        return NULL;
+    }
+
+    // Bloquea el hilo monitor hasta que se notifique un cambio de estado en el hijo
+    // El hilo se queda dormido hasta que el proceso termine, se muera o falle
+    int status;
+    waitpid(pid, &status, 0);
+    pthread_mutex_lock(&dashboard_mutex);
+
+    // Clasifica el estado según si terminó o fue interrumpido 
+    if(WIFEXITED(status)) {
+        
+        int exit_code = WEXITSTATUS(status);
+        
+        if(exit_code == 0) {
+            service->state = STATE_STOPPED;
+        }
+        else {
+            service->state = STATE_CRASHED;
+        }
+        service->exit_status = exit_code;
+    }
+    else {
+        service->state = STATE_KILLED;
+        if(WIFSIGNALED(status))
+        {
+            service->exit_status = WTERMSIG(status);
+        }
+        else
+        {
+            service->exit_status = -1;
+        } 
+    }
     
-    // TODO: Implementar la espera del proceso específico.
-    // Ayuda: Revisar el uso de waitpid(pid, &status, 0).
-
-    /* * Una vez que waitpid retorna, el proceso hijo ha cambiado de estado.
-     * TODO: Analizar el 'status' usando las macros de sys/wait.h:
-     * - WIFEXITED: ¿Terminó normalmente?
-     * - WEXITSTATUS: ¿Cuál fue su código de retorno?
-     * - WIFSIGNALED: ¿Fue terminado por una señal (Segfault, OOM Killer)?
-     * - WTERMSIG: ¿Qué señal lo mató?
-     */
-
-    /*
-     * TODO: Actualizar el dashboard global.
-     * ¡CRÍTICO!: El acceso al array 'dashboard' debe estar protegido. 
-     * No olvides liberar el mecanismo de sincronización al terminar.
-     */
+    pthread_mutex_unlock(&dashboard_mutex);
 
     return NULL;
 }
