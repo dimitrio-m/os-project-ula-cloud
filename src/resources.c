@@ -11,7 +11,25 @@
  * 3. Garantizar que si la configuración falla, el proceso no continúe su ejecución.
  * * Ayuda: Revisar la constante RLIMIT_AS en la documentación de Linux.
  */
+// Asegura que el micro-servicio no consuma más memoria de la permitida
 void apply_resource_limits(size_t mem_limit) {
+    
+    struct rlimit limits;
+    // Soft limit 
+    limits.rlim_cur = (rlim_t)mem_limit;
+    // Hard limit
+    limits.rlim_max = (rlim_t)mem_limit;
+
+    // Llamada al sistema que establece límites de recursos
+    if(setrlimit(RLIMIT_AS, &limits) == 0) {
+        printf("Límite de memoria establecido en bytes: %zu\n", mem_limit);
+    }
+    else
+    {
+        //Se usa _exit() porque se suele ejecutar en un proceso hijo y evita limpiar el buffer del padre
+        perror("Error en la configuación del límite de memoria");
+        _exit(EXIT_FAILURE);
+    }
     // TODO: Configurar la estructura rlimit y ejecutar la syscall.
     
     // Casos a considerar:
