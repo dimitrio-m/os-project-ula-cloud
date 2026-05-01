@@ -34,7 +34,7 @@ void print_dashboard() {
 
     char* string_states[5] = {"IDLE", "RUNNING", "CRASHED", "KILLED", "STOPPED"};
 
-    pthread_mutex_lock(&dashboard_mutex);
+    pthread_mutex_lock(&dashboard_mutex); // De esta manera se garantiza que se tienen los últimos cambios en el dashboard
 
     for (int i = 0; i < num_services; i++)
     {
@@ -52,6 +52,9 @@ void print_dashboard() {
  * Implementar una estrategia para evitar la proliferación de procesos huérfanos.
  */
 void handle_shutdown(int sig) {
+
+    (void) sig; // Evitar warning
+
     printf("\n[ULA-Cloud] Iniciando secuencia de apagado...\n");
     
     // TODO: Notificar y limpiar recursos de procesos hijos.
@@ -60,19 +63,24 @@ void handle_shutdown(int sig) {
     {
         if (dashboard[i].state == STATE_RUNNING)
         {
-            kill(dashboard[i].pid, SIGTERM); 
+            kill(dashboard[i].pid, SIGTERM); // Aquí se le envia la señal SIGTERM a los hijos para que finalicen su ejecución
         }
     }
 
     for (int i = 0; i < num_services; i++)
     {
-        pthread_join(dashboard[i].monitor_thread, NULL); 
+        pthread_join(dashboard[i].monitor_thread, NULL); // Aquí se espera a que todos los hilos finalicen 
     }
     
     exit(0);
 }
 
 int main(int argc, char *argv[]) {
+
+    // Para evitar warnings
+    (void) argc;
+    (void) argv; 
+
     // 1. Inicialización de mecanismos de sincronización
     if (pthread_mutex_init(&dashboard_mutex, NULL) != 0) {
         perror("Error inicializando mutex");
@@ -113,10 +121,13 @@ int main(int argc, char *argv[]) {
         }
         else
         {
-            printf("%s ha sido lanzado exitosamente (PID: %d)", dashboard[i].name, res); 
+            printf("%s ha sido lanzado exitosamente (PID: %d)\n", dashboard[i].name, res); 
         }
 
-        pthread_create(&dashboard[i].monitor_thread, NULL, monitor_service, &dashboard[i]);
+        if (pthread_create(&dashboard[i].monitor_thread, NULL, monitor_service, &dashboard[i]) != 0)
+        {
+            printf("Error al crear el hilo"); 
+        }
     }
 
     // 5. Ciclo de monitoreo principal
