@@ -13,7 +13,21 @@
  */
 void apply_resource_limits(size_t mem_limit) {
     // TODO: Configurar la estructura rlimit y ejecutar la syscall.
+
+
+    struct rlimit rl;
+    rl.rlim_cur = mem_limit; // Límite suave
+    rl.rlim_max = mem_limit; // Límite duro 
+
     
+    
+    if (setrlimit(RLIMIT_AS, &rl) != 0) {
+        perror("Error en setrlimit");
+        exit(EXIT_FAILURE);
+    }
+
+
+
     // Casos a considerar:
     // - ¿Qué diferencia hay entre rlim_cur y rlim_max?
     // - ¿Qué sucede si el límite solicitado es menor al tamaño del propio binario?
