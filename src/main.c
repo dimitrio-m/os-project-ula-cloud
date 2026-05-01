@@ -4,6 +4,8 @@
 #include <unistd.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdint.h>
+#include <sys/wait.h>
 #include "orchestrator.h"
 
 /* --- Variables Globales --- */
@@ -14,7 +16,7 @@ pthread_mutex_t dashboard_mutex;
 /**
  * Función de utilidad para limpiar la terminal.
  */
-void clear_screen() {
+inline void clear_screen() {
     printf("\033[H\033[J");
 }
 
@@ -33,6 +35,31 @@ void print_dashboard() {
     // TODO: Renderizar cada fila del dashboard con la información actualizada.
 
     printf("==============================================================\n");
+    pthread_mutex_lock(&dashboard_mutex);
+    for(int i = 0; i < num_services; ++i)
+    {
+        char state_name[8];
+        switch (dashboard[i].state)
+        {
+        case STATE_IDLE:
+        strcpy(state_name, "Idle");
+        break;
+        case STATE_RUNNING:
+        strcpy(state_name, "Running");
+            break;
+            case STATE_CRASHED:
+            strcpy(state_name, "Crashed");
+            break;
+            case STATE_KILLED:
+            strcpy(state_name, "Killed");
+            break;
+            case STATE_STOPPED:
+            strcpy(state_name, "Stopped");
+            break;
+        }
+        printf("%-15s %-10jd %-15s %-10i\n", dashboard[i].name, (intmax_t) dashboard[i].pid, state_name, dashboard[i].exit_status);
+    }
+    pthread_mutex_unlock(&dashboard_mutex);
 }
 
 /**
@@ -43,7 +70,19 @@ void handle_shutdown(int sig) {
     printf("\n[ULA-Cloud] Iniciando secuencia de apagado...\n");
     
     // TODO: Notificar y limpiar recursos de procesos hijos.
+    pthread_mutex_lock(&dashboard_mutex);
+    for (int i = 0; i < num_services; i++) {
+        if (dashboard[i].pid > 0) {
+            kill(dashboard[i].pid, sig);
+        }
+    }
+    pthread_mutex_unlock(&dashboard_mutex);
     
+    sleep(2);
+    
+     while (waitpid(-1, NULL, WNOHANG) > 0);
+    
+    pthread_mutex_destroy(&dashboard_mutex);
     exit(0);
 }
 
@@ -79,14 +118,20 @@ int main(int argc, char *argv[]) {
         /* * TODO: Orquestar el despliegue de servicios y su posterior 
          * monitoreo concurrente. 
          */
+        spawn_service(i);
     }
-
+    
     // 5. Ciclo de monitoreo principal
     while (1) {
+        sleep(1);
         print_dashboard();
-        sleep(1); 
     }
-
+    pthread_mutex_lock(&dashboard_mutex);
+    for (int i = 0; i < num_services; i++)
+    {
+        pthread_join(dashboard[i].monitor_thread, NULL);
+    }
+    pthread_mutex_unlock(&dashboard_mutex);
     pthread_mutex_destroy(&dashboard_mutex);
     return 0;
 }
