@@ -4,33 +4,46 @@
 #include <pthread.h>
 #include "orchestrator.h"
 
-/**
- * TODO: Implementar la rutina del hilo monitor (Watchdog).
- * * Requisitos:
- * 1. Recuperar la estructura del servicio desde el argumento 'arg'.
- * 2. Utilizar 'waitpid' de forma BLOQUEANTE para esperar al proceso hijo.
- * 3. Analizar el estado de terminación (éxito, error o señal del sistema).
- * 4. Actualizar el Dashboard Global de forma SEGURA (evitar condiciones de carrera).
- */
 void* monitor_service(void *arg) {
-    // TODO: Castear el argumento al tipo de dato correcto.
+    pid_t target_pid = *(pid_t*)arg; // Correcion Gemini, no es necesario definir el servicio
+
+    int status;
+    waitpid(target_pid, &status,0);
+
+    service_state_t final_state = STATE_IDLE;
+    int final_exit_status = 0;
+
+    if (WIFEXITED(status)) {
+        final_exit_status = WEXITSTATUS(status);
+        // Si el exit code es 0, todo fue un éxito. Si no, algo falló internamente.
+        if (final_exit_status == 0) {
+            final_state = STATE_STOPPED; 
+        } else {
+            final_state = STATE_CRASHED;
+        }
+    } 
+    else if (WIFSIGNALED(status)) {
+        // Fue exterminado por el kernel (ej: por usar mucha memoria)
+        final_exit_status = WTERMSIG(status);
+        final_state = STATE_KILLED;
+    }
+
+    // 2. SECCIÓN CRÍTICA (Bloqueo, Búsqueda, Actualización y Liberación)
     
-    // TODO: Implementar la espera del proceso específico.
-    // Ayuda: Revisar el uso de waitpid(pid, &status, 0).
+    // Solicitamos el candado. Si otro hilo lo tiene, este hilo se detiene aquí.
+    pthread_mutex_lock(&dashboard_mutex);
 
-    /* * Una vez que waitpid retorna, el proceso hijo ha cambiado de estado.
-     * TODO: Analizar el 'status' usando las macros de sys/wait.h:
-     * - WIFEXITED: ¿Terminó normalmente?
-     * - WEXITSTATUS: ¿Cuál fue su código de retorno?
-     * - WIFSIGNALED: ¿Fue terminado por una señal (Segfault, OOM Killer)?
-     * - WTERMSIG: ¿Qué señal lo mató?
-     */
+    // Buscamos cuál es el índice de nuestro servicio en el array global
+    for (int i = 0; i < num_services; ++i) {
+        if (dashboard[i].pid == target_pid) { // Suponiendo que service.pid tiene el PID correcto
+            dashboard[i].state = final_state;
+            dashboard[i].exit_status = final_exit_status;
+            break; // Salimos del bucle apenas lo encontramos por eficiencia
+        }
+    }
 
-    /*
-     * TODO: Actualizar el dashboard global.
-     * ¡CRÍTICO!: El acceso al array 'dashboard' debe estar protegido. 
-     * No olvides liberar el mecanismo de sincronización al terminar.
-     */
+    // ¡LIBERACIÓN VITAL! Devolvemos el candado para que otros hilos puedan escribir.
+    pthread_mutex_unlock(&dashboard_mutex);
 
     return NULL;
 }

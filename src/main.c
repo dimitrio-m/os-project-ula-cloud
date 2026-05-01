@@ -18,10 +18,6 @@ void clear_screen() {
     printf("\033[H\033[J");
 }
 
-/**
- * TODO: Implementar la visualización del estado actual de los servicios.
- * Se debe garantizar una lectura consistente de los datos compartidos.
- */
 void print_dashboard() {
     clear_screen();
     printf("==============================================================\n");
@@ -31,18 +27,64 @@ void print_dashboard() {
     printf("--------------------------------------------------------------\n");
 
     // TODO: Renderizar cada fila del dashboard con la información actualizada.
+    pthread_mutex_lock(&dashboard_mutex);
+    
+    for (int i = 0; i < num_services; ++i) {
+        
+        const char *state;
+
+        switch (dashboard[i].state) {
+            case 0:
+                state = "IDLE";
+                break;
+            case 1:
+                state = "RUNNING";
+                break;
+            case 2:
+                state = "CRASHED";
+                break;
+            case 3:
+                state = "KILLED";
+                break;
+            case 4:
+                state = "STOPPED";
+                break;
+        };
+
+        printf("%-15s %-10d %-15s %-10d", dashboard[i].name,
+                                          dashboard[i].pid,
+                                          state,
+                                          dashboard[i].exit_status);
+        printf("\n");
+    }
+
+    pthread_mutex_unlock(&dashboard_mutex);
 
     printf("==============================================================\n");
 }
 
-/**
- * TODO: Gestión de finalización del orquestador.
- * Implementar una estrategia para evitar la proliferación de procesos huérfanos.
- */
 void handle_shutdown(int sig) {
+    (void)sig;
     printf("\n[ULA-Cloud] Iniciando secuencia de apagado...\n");
-    
-    // TODO: Notificar y limpiar recursos de procesos hijos.
+
+    for (int i = 0; i < num_services; ++i) {
+        // Verificamos que el PID sea válido y que el proceso siga corriendo
+        // Gemini
+        if (dashboard[i].pid > 0 && dashboard[i].state == STATE_RUNNING) {
+            
+            printf("Deteniendo servicio %s (PID: %d)...", dashboard[i].name, dashboard[i].pid);
+            
+            // kill() envía una señal al sistema operativo para ese proceso en específico.
+            // SIGTERM (Signal Terminate) es la forma educada de pedirle a un proceso que se cierre.
+            kill(dashboard[i].pid, SIGTERM); // puede ser sig, pero sigterm cierra todo de mejor forma siempre
+            printf(" Detenido!\n");
+        }
+    }
+
+    sleep(1);
+
+    clear_screen();
+    print_dashboard();
     
     exit(0);
 }
@@ -75,10 +117,13 @@ int main(int argc, char *argv[]) {
     // 4. Activación del ecosistema
     printf("[ULA-Cloud] Inicializando %d microservicios...\n", num_services);
     
-    for (int i = 0; i < num_services; i++) {
-        /* * TODO: Orquestar el despliegue de servicios y su posterior 
-         * monitoreo concurrente. 
-         */
+    for (int i = 0; i < num_services; ++i) {
+        spawn_service(i);
+
+        // Aqui se crea el hilo para el servicio xd
+        if (pthread_create(&dashboard[i].monitor_thread, NULL, monitor_service, &dashboard[i].pid) != 0) {
+            perror("Error al crear el hilo watchdog");
+        }
     }
 
     // 5. Ciclo de monitoreo principal
