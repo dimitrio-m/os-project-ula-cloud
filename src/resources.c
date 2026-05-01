@@ -3,21 +3,13 @@
 #include <sys/resource.h>
 #include "orchestrator.h"
 
-/**
- * TODO: Implementar la restricción de recursos del sistema.
- * * Requisitos:
- * 1. Definir los límites (soft y hard) para el espacio de direccionamiento virtual.
- * 2. Aplicar el límite utilizando la syscall 'setrlimit'.
- * 3. Garantizar que si la configuración falla, el proceso no continúe su ejecución.
- * * Ayuda: Revisar la constante RLIMIT_AS en la documentación de Linux.
- */
 void apply_resource_limits(size_t mem_limit) {
-    struct rlimit rl;
+    struct rlimit rl; // Para RLIMITS_AS
     
     rl.rlim_cur = mem_limit;
     rl.rlim_max = mem_limit;
 
-    if (setrlimit(mem_limit, &rl) != 0) {
+    if (setrlimit(RLIMIT_AS, &rl) != 0) { // Usamos RLIMIT_AS
         perror("Error: A memory limit cannot be set");
         exit(STATE_CRASHED);
     }

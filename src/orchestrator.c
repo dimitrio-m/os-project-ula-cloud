@@ -5,28 +5,20 @@
 #include <pthread.h>
 #include "orchestrator.h"
 
-/**
- * TODO: Implementar el despliegue del microservicio.
- * * Requisitos:
- * 1. Crear un nuevo proceso.
- * 2. En el proceso HIJO:
- * - Configurar las restricciones de recursos (memoria).
- * - Reemplazar la imagen del proceso por el binario del servicio.
- * 3. En el proceso PADRE:
- * - Registrar el PID y el estado inicial en el dashboard.
- * - Retornar el PID asignado.
- */
 int spawn_service(int index) {
     pid_t pid = fork();
 
-    if (pid > 0) { // Father
+    if (pid > 0) {
         dashboard[index].pid = pid;
-        dashboard[index].state = STATE_IDLE;
+        dashboard[index].state = STATE_RUNNING; // Para indicar que se ejecuta apenas aparece
 
         return pid;
     }
-    else if (pid == 0) { // Child
-        // limits
+    else if (pid == 0) {
+        // pone a los hijos en su propio grupo de procesos
+        // evita que se mate instantaneamente por el error en el logger.c (ia)
+        setpgid(0, 0);
+        
         apply_resource_limits(dashboard[index].mem_limit);
 
         char *args[] = {dashboard[index].path, NULL};

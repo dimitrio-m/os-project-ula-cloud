@@ -4,14 +4,6 @@
 #include <pthread.h>
 #include "orchestrator.h"
 
-/**
- * TODO: Implementar la rutina del hilo monitor (Watchdog).
- * * Requisitos:
- * 1. Recuperar la estructura del servicio desde el argumento 'arg'.
- * 2. Utilizar 'waitpid' de forma BLOQUEANTE para esperar al proceso hijo.
- * 3. Analizar el estado de terminación (éxito, error o señal del sistema).
- * 4. Actualizar el Dashboard Global de forma SEGURA (evitar condiciones de carrera).
- */
 void* monitor_service(void *arg) {
     pid_t target_pid = *(pid_t*)arg; // Correcion Gemini, no es necesario definir el servicio
 
@@ -42,7 +34,7 @@ void* monitor_service(void *arg) {
     pthread_mutex_lock(&dashboard_mutex);
 
     // Buscamos cuál es el índice de nuestro servicio en el array global
-    for (int i = 0; i < num_services; i++) {
+    for (int i = 0; i < num_services; ++i) {
         if (dashboard[i].pid == target_pid) { // Suponiendo que service.pid tiene el PID correcto
             dashboard[i].state = final_state;
             dashboard[i].exit_status = final_exit_status;
