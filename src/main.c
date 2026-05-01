@@ -97,7 +97,7 @@ void handle_shutdown(int sig)
             printf("[Shutdown] Terminando servicio %s (PID %d)...\n",
                    dashboard[i].name, pid);
 
-            // Intento de terminación elegante
+            // Intento de terminación (les pide que terminen)
             if (kill(pid, SIGTERM) == -1) {
                 perror("Error enviando SIGTERM");
             }
@@ -119,7 +119,7 @@ void handle_shutdown(int sig)
             printf("[Shutdown] Forzando terminación de %s (PID %d)...\n",
                    dashboard[i].name, pid);
 
-            kill(pid, SIGKILL);
+            kill(pid, SIGKILL); //si aun no han terminado los fuerza a detenerse "los mata"
         }
     }
 
@@ -160,14 +160,14 @@ int main(int argc, char *argv[]) {
     printf("[ULA-Cloud] Inicializando %d microservicios...\n", num_services);
     
     for (int i = 0; i < num_services; i++) {
-        // 1. Lanzar el servicio
+        //  Lanzar el servicio
         if (spawn_service(i) < 0) 
         {
             perror("Error al lanzar servicio");
             continue;
         }
 
-        // 2. Crear hilo monitor
+        // Crear hilo monitor
         if (pthread_create(&dashboard[i].monitor_thread, NULL, monitor_service, &dashboard[i]) != 0) 
         {
             perror("Error creando hilo monitor");
