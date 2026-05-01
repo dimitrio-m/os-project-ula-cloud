@@ -14,50 +14,55 @@
  */
 
 void* monitor_service(void *arg) {
-    // 1. Recuperar el servicio
+    
+    // Cast para obtener el puntero al servicio
     service_t *service = (service_t *)arg;
     int status;
 
-    // 2. Espera bloqueante al proceso hijo
+    // Esperar a que termine el proceso hijo
     if (waitpid(service->pid, &status, 0) == -1) {
         perror("Error en waitpid");
         return NULL;
     }
 
-    // Variables locales para imprimir fuera del mutex
+    
     service_state_t new_state;
     int exit_info;
 
-    // 3. Analizar terminación
+    // Analizar cómo terminó el proceso
     if (WIFEXITED(status)) {
         int exit_code = WEXITSTATUS(status);
         exit_info = exit_code;
 
+        // Termino de forma normal
         if (exit_code == 0) {
             new_state = STATE_STOPPED;
         } else {
+            // Terminó con error
             new_state = STATE_CRASHED;
         }
 
     } else if (WIFSIGNALED(status)) {
+        // Terminó por señal
         int sig = WTERMSIG(status);
         exit_info = sig;
         new_state = STATE_KILLED;
     } else {
-        // Caso raro (por completitud)
+        // Caso inesperado
         exit_info = -1;
         new_state = STATE_CRASHED;
     }
 
-    // 4. Actualizar dashboard (SECCIÓN CRÍTICA)
+    // Proteger acceso al dashboard
     pthread_mutex_lock(&dashboard_mutex);
 
+    // Actualizar estado global
     service->state = new_state;
     service->exit_status = exit_info;
 
     pthread_mutex_unlock(&dashboard_mutex);
 
-    // 5. Logging (FUERA del mutex)
+    // Mostrar resultado 
     if (new_state == STATE_STOPPED) {
         printf("[Monitor] Servicio %s finalizó con éxito (0).\n", service->name);
     } 

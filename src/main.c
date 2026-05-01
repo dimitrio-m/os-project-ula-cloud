@@ -30,7 +30,51 @@ void print_dashboard() {
     printf("%-15s %-10s %-15s %-10s\n", "SERVICIO", "PID", "ESTADO", "EXIT/SIG");
     printf("--------------------------------------------------------------\n");
 
-    // TODO: Renderizar cada fila del dashboard con la información actualizada.
+    pthread_mutex_lock(&dashboard_mutex);
+
+    for (int i = 0; i < num_services; i++) 
+    {
+        char *state_str;
+        char exit_str[32];
+        switch (dashboard[i].state) {
+            case STATE_IDLE:
+                state_str = "IDLE";
+                break;
+            case STATE_RUNNING:
+                state_str = "RUNNING";
+                break;
+            case STATE_STOPPED:
+                state_str = "STOPPED";
+                break;
+            case STATE_CRASHED:
+                state_str = "CRASHED";
+                break;
+            case STATE_KILLED:
+                state_str = "KILLED";
+                break;
+            default:
+                state_str = "UNKNOWN";
+        }
+        
+        if (dashboard[i].state == STATE_RUNNING || dashboard[i].state == STATE_IDLE) {
+            snprintf(exit_str, sizeof(exit_str), "-");
+        } 
+        else if (dashboard[i].state == STATE_KILLED) {
+            snprintf(exit_str, sizeof(exit_str), "SIG %d", dashboard[i].exit_status);
+        } 
+        else {
+            snprintf(exit_str, sizeof(exit_str), "%d", dashboard[i].exit_status);
+        }
+
+
+        printf("%-15s %-10d %-15s %-10d\n",
+               dashboard[i].name,
+               dashboard[i].pid,
+               state_str,
+               dashboard[i].exit_status);
+    }
+
+    pthread_mutex_unlock(&dashboard_mutex);
 
     printf("==============================================================\n");
 }
@@ -39,13 +83,53 @@ void print_dashboard() {
  * TODO: Gestión de finalización del orquestador.
  * Implementar una estrategia para evitar la proliferación de procesos huérfanos.
  */
-void handle_shutdown(int sig) {
+void handle_shutdown(int sig) 
+{
+    (void)sig;  // Evita warning de parámetro no usado
     printf("\n[ULA-Cloud] Iniciando secuencia de apagado...\n");
-    
-    // TODO: Notificar y limpiar recursos de procesos hijos.
-    
+
+    pthread_mutex_lock(&dashboard_mutex);
+
+    for (int i = 0; i < num_services; i++) {
+        if (dashboard[i].state == STATE_RUNNING) {
+            pid_t pid = dashboard[i].pid;
+
+            printf("[Shutdown] Terminando servicio %s (PID %d)...\n",
+                   dashboard[i].name, pid);
+
+            // Intento de terminación elegante
+            if (kill(pid, SIGTERM) == -1) {
+                perror("Error enviando SIGTERM");
+            }
+        }
+    }
+
+    pthread_mutex_unlock(&dashboard_mutex);
+
+    // Esperar un poco para que terminen
+    sleep(1);
+
+    // Segunda pasada: forzar si siguen vivos
+    pthread_mutex_lock(&dashboard_mutex);
+
+    for (int i = 0; i < num_services; i++) {
+        if (dashboard[i].state == STATE_RUNNING) {
+            pid_t pid = dashboard[i].pid;
+
+            printf("[Shutdown] Forzando terminación de %s (PID %d)...\n",
+                   dashboard[i].name, pid);
+
+            kill(pid, SIGKILL);
+        }
+    }
+
+    pthread_mutex_unlock(&dashboard_mutex);
+
+    printf("[ULA-Cloud] Apagado completo.\n");
+
     exit(0);
 }
+
 
 int main(int argc, char *argv[]) {
     // 1. Inicialización de mecanismos de sincronización
@@ -76,9 +160,20 @@ int main(int argc, char *argv[]) {
     printf("[ULA-Cloud] Inicializando %d microservicios...\n", num_services);
     
     for (int i = 0; i < num_services; i++) {
-        /* * TODO: Orquestar el despliegue de servicios y su posterior 
-         * monitoreo concurrente. 
-         */
+        // 1. Lanzar el servicio
+        if (spawn_service(i) < 0) 
+        {
+            perror("Error al lanzar servicio");
+            continue;
+        }
+
+        // 2. Crear hilo monitor
+        if (pthread_create(&dashboard[i].monitor_thread, NULL, monitor_service, &dashboard[i]) != 0) 
+        {
+            perror("Error creando hilo monitor");
+        }
+
+        
     }
 
     // 5. Ciclo de monitoreo principal
